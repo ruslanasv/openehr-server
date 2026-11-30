@@ -1,0 +1,21 @@
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+
+scrape_configs:
+  - job_name: ehrbase
+    metrics_path: /ehrbase/management/prometheus
+    # The endpoint requires the EHRbase admin user (see .env.ehrbase; local dev credentials)
+    basic_auth:
+      username: ehrbase-admin
+      password: EvenMoreSecretPassword
+    # One target per replica: "ehrbase" resolves to all container IPs of the service
+    dns_sd_configs:
+      - names: [ehrbase]
+        type: A
+        port: 8080
+        refresh_interval: 10s
+
+  - job_name: prometheus
+    static_configs:
+      - targets: [localhost:9090]

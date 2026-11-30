@@ -25,11 +25,36 @@ Notes:
   and sends everything to the remaining instances. Clients should retry idempotent requests.
 - Each instance has its own DB connection pool: instances x pool size must stay below Postgres `max_connections` (100).
 
+## Monitoring: Prometheus + Grafana
+
+    docker compose -f docker-compose.yml -f docker-compose.scale.yml -f docker-compose.monitoring.yml up -d
+    docker compose -f docker-compose.yml -f docker-compose.monitoring.yml up -d     # with a single instance
+
+- Grafana:    http://localhost:3000 – dashboard "EHRbase" opens as home page (no login, local dev only)
+- Prometheus: http://localhost:9090 (Status → Targets shows one target per EHRbase replica)
+
+The dashboard shows requests/s and p95 latency per openEHR endpoint, status codes, p50/p95/p99, and per replica:
+request share, JVM heap, DB connection pool (active / pending) and CPU. The "Replica" filter selects instances.
+Run the data generator or `scripts/medication-scenario.sh` to see it move.
+
+How it works:
+- EHRbase already includes Micrometer + Prometheus registry; `.env.ehrbase` turns on the endpoint with
+  `MANAGEMENT_ENDPOINT_PROMETHEUS_ACCESS=read_only` (Spring Boot 4 style – `*_ENABLED` variables crash startup)
+  and enables histogram buckets for HTTP timings (needed for percentiles).
+- Metrics: `http://localhost:8080/ehrbase/management/prometheus`, admin auth only (`ehrbase-admin`).
+- Prometheus finds replicas through Docker DNS (service name `ehrbase`), so `--scale ehrbase=3` is picked up
+  automatically. Scrape interval 5 s, retention 7 days (volume `prometheus-data`).
+- Config: `monitoring/prometheus/prometheus.yml`, Grafana provisioning and dashboard JSON in `monitoring/grafana/`.
+  Dashboard edits made in the UI are kept in the `grafana-data` volume; to keep them in git, export the JSON
+  into `monitoring/grafana/dashboards/ehrbase.json`.
+- Stop: same `down` command with all three files (`down -v` also wipes Prometheus/Grafana data and the DB).
+
 ## Endpoints
 
 - REST API:   http://localhost:8080/ehrbase/rest/openehr/v1
 - Swagger UI: http://localhost:8080/ehrbase/swagger-ui/index.html
-- Status:     http://localhost:8080/ehrbase/rest/status (Spring management endpoints are disabled by default)
+- Status:     http://localhost:8080/ehrbase/rest/status
+- Metrics:    http://localhost:8080/ehrbase/management/prometheus (admin auth; other management endpoints are off)
 - API auth:   ehrbase-user / SuperSecretPassword (admin: ehrbase-admin / EvenMoreSecretPassword)
 - Postgres:   localhost:5432, db `ehrbase`, user postgres/postgres (or ehrbase/ehrbase)
 
@@ -95,6 +120,7 @@ entity class and register it in `CompositionFactories`.
 ## Project layout
 
     docker-compose*.yml, .env.ehrbase, nginx/   EHRbase + PostgreSQL (+ load balancer)
+    docker-compose.monitoring.yml, monitoring/  Prometheus + Grafana (metrics dashboard)
     pom.xml, mvnw, src/main/java                data generator (openEHR SDK)
     src/main/resources/templates                operational templates (.opt), used by all tools below
     src/test/java                               unit tests

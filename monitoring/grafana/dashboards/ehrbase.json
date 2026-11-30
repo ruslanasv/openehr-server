@@ -1,0 +1,131 @@
+{
+  "uid": "ehrbase",
+  "title": "EHRbase",
+  "tags": ["ehrbase", "openehr"],
+  "timezone": "browser",
+  "refresh": "5s",
+  "time": { "from": "now-30m", "to": "now" },
+  "schemaVersion": 41,
+  "editable": true,
+  "templating": {
+    "list": [
+      {
+        "name": "instance",
+        "label": "Replica",
+        "type": "query",
+        "datasource": { "type": "prometheus", "uid": "prometheus" },
+        "query": { "query": "label_values(up{job=\"ehrbase\"}, instance)", "refId": "instance" },
+        "definition": "label_values(up{job=\"ehrbase\"}, instance)",
+        "refresh": 2,
+        "multi": true,
+        "includeAll": true,
+        "current": { "text": "All", "value": "$__all" }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1, "type": "stat", "title": "Replicas up",
+      "gridPos": { "x": 0, "y": 0, "w": 6, "h": 4 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "refId": "A", "expr": "count(up{job=\"ehrbase\"} == 1) or vector(0)" }],
+      "fieldConfig": { "defaults": { "unit": "none", "color": { "mode": "thresholds" },
+        "thresholds": { "mode": "absolute", "steps": [{ "color": "red", "value": null }, { "color": "green", "value": 1 }] } } }
+    },
+    {
+      "id": 2, "type": "stat", "title": "API requests / s",
+      "gridPos": { "x": 6, "y": 0, "w": 6, "h": 4 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "refId": "A", "expr": "sum(rate(http_server_requests_seconds_count{job=\"ehrbase\", instance=~\"$instance\", uri=~\"/rest/.*\", uri!=\"/rest/status\"}[$__rate_interval])) or vector(0)" }],
+      "fieldConfig": { "defaults": { "unit": "reqps", "decimals": 1 } }
+    },
+    {
+      "id": 3, "type": "stat", "title": "5xx errors (share of API requests)",
+      "gridPos": { "x": 12, "y": 0, "w": 6, "h": 4 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "refId": "A", "expr": "(sum(rate(http_server_requests_seconds_count{job=\"ehrbase\", instance=~\"$instance\", uri=~\"/rest/.*\", status=~\"5..\"}[$__rate_interval])) or vector(0)) / clamp_min(sum(rate(http_server_requests_seconds_count{job=\"ehrbase\", instance=~\"$instance\", uri=~\"/rest/.*\"}[$__rate_interval])), 1e-9)" }],
+      "fieldConfig": { "defaults": { "unit": "percentunit", "decimals": 2, "color": { "mode": "thresholds" },
+        "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "orange", "value": 0.001 }, { "color": "red", "value": 0.01 }] } } }
+    },
+    {
+      "id": 4, "type": "stat", "title": "API latency p95",
+      "gridPos": { "x": 18, "y": 0, "w": 6, "h": 4 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "refId": "A", "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{job=\"ehrbase\", instance=~\"$instance\", uri=~\"/rest/.*\", uri!=\"/rest/status\"}[$__rate_interval])))" }],
+      "fieldConfig": { "defaults": { "unit": "s", "decimals": 3 } }
+    },
+    {
+      "id": 5, "type": "timeseries", "title": "Requests / s by endpoint",
+      "gridPos": { "x": 0, "y": 4, "w": 12, "h": 9 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "refId": "A", "legendFormat": "{{method}} {{uri}}",
+        "expr": "sum by (method, uri) (rate(http_server_requests_seconds_count{job=\"ehrbase\", instance=~\"$instance\", uri=~\"/rest/.*\", uri!=\"/rest/status\"}[$__rate_interval])) > 0" }],
+      "fieldConfig": { "defaults": { "unit": "reqps", "custom": { "fillOpacity": 10, "showPoints": "never" } } },
+      "options": { "legend": { "displayMode": "table", "placement": "bottom", "calcs": ["mean", "max"] }, "tooltip": { "mode": "multi", "sort": "desc" } }
+    },
+    {
+      "id": 6, "type": "timeseries", "title": "Latency p95 by endpoint",
+      "gridPos": { "x": 12, "y": 4, "w": 12, "h": 9 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "refId": "A", "legendFormat": "{{method}} {{uri}}",
+        "expr": "histogram_quantile(0.95, sum by (le, method, uri) (rate(http_server_requests_seconds_bucket{job=\"ehrbase\", instance=~\"$instance\", uri=~\"/rest/.*\", uri!=\"/rest/status\"}[$__rate_interval])))" }],
+      "fieldConfig": { "defaults": { "unit": "s", "custom": { "fillOpacity": 0, "showPoints": "never" } } },
+      "options": { "legend": { "displayMode": "table", "placement": "bottom", "calcs": ["mean", "max"] }, "tooltip": { "mode": "multi", "sort": "desc" } }
+    },
+    {
+      "id": 7, "type": "timeseries", "title": "API requests / s by replica",
+      "gridPos": { "x": 0, "y": 13, "w": 8, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "refId": "A", "legendFormat": "{{instance}}",
+        "expr": "sum by (instance) (rate(http_server_requests_seconds_count{job=\"ehrbase\", instance=~\"$instance\", uri=~\"/rest/.*\", uri!=\"/rest/status\"}[$__rate_interval]))" }],
+      "fieldConfig": { "defaults": { "unit": "reqps", "custom": { "fillOpacity": 10, "showPoints": "never" } } }
+    },
+    {
+      "id": 8, "type": "timeseries", "title": "Responses / s by status",
+      "gridPos": { "x": 8, "y": 13, "w": 8, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "refId": "A", "legendFormat": "{{status}}",
+        "expr": "sum by (status) (rate(http_server_requests_seconds_count{job=\"ehrbase\", instance=~\"$instance\", uri=~\"/rest/.*\", uri!=\"/rest/status\"}[$__rate_interval])) > 0" }],
+      "fieldConfig": { "defaults": { "unit": "reqps", "custom": { "fillOpacity": 10, "showPoints": "never", "stacking": { "mode": "normal" } } } }
+    },
+    {
+      "id": 9, "type": "timeseries", "title": "API latency percentiles",
+      "gridPos": { "x": 16, "y": 13, "w": 8, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "legendFormat": "p50", "expr": "histogram_quantile(0.50, sum by (le) (rate(http_server_requests_seconds_bucket{job=\"ehrbase\", instance=~\"$instance\", uri=~\"/rest/.*\", uri!=\"/rest/status\"}[$__rate_interval])))" },
+        { "refId": "B", "legendFormat": "p95", "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{job=\"ehrbase\", instance=~\"$instance\", uri=~\"/rest/.*\", uri!=\"/rest/status\"}[$__rate_interval])))" },
+        { "refId": "C", "legendFormat": "p99", "expr": "histogram_quantile(0.99, sum by (le) (rate(http_server_requests_seconds_bucket{job=\"ehrbase\", instance=~\"$instance\", uri=~\"/rest/.*\", uri!=\"/rest/status\"}[$__rate_interval])))" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "s", "custom": { "fillOpacity": 0, "showPoints": "never" } } }
+    },
+    {
+      "id": 10, "type": "timeseries", "title": "JVM heap used by replica",
+      "gridPos": { "x": 0, "y": 21, "w": 8, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "legendFormat": "{{instance}} used", "expr": "sum by (instance) (jvm_memory_used_bytes{job=\"ehrbase\", instance=~\"$instance\", area=\"heap\"})" },
+        { "refId": "B", "legendFormat": "{{instance}} max", "expr": "sum by (instance) (jvm_memory_max_bytes{job=\"ehrbase\", instance=~\"$instance\", area=\"heap\"})" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "bytes", "custom": { "fillOpacity": 10, "showPoints": "never" } } }
+    },
+    {
+      "id": 11, "type": "timeseries", "title": "DB connection pool by replica",
+      "gridPos": { "x": 8, "y": 21, "w": 8, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "refId": "A", "legendFormat": "{{instance}} active", "expr": "sum by (instance) (hikaricp_connections_active{job=\"ehrbase\", instance=~\"$instance\"})" },
+        { "refId": "B", "legendFormat": "{{instance}} pending", "expr": "sum by (instance) (hikaricp_connections_pending{job=\"ehrbase\", instance=~\"$instance\"})" },
+        { "refId": "C", "legendFormat": "{{instance}} max", "expr": "sum by (instance) (hikaricp_connections_max{job=\"ehrbase\", instance=~\"$instance\"})" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "none", "decimals": 0, "custom": { "fillOpacity": 0, "showPoints": "never" } } }
+    },
+    {
+      "id": 12, "type": "timeseries", "title": "CPU usage by replica",
+      "gridPos": { "x": 16, "y": 21, "w": 8, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "refId": "A", "legendFormat": "{{instance}}", "expr": "process_cpu_usage{job=\"ehrbase\", instance=~\"$instance\"}" }],
+      "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "custom": { "fillOpacity": 10, "showPoints": "never" } } }
+    }
+  ]
+}
