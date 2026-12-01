@@ -19,6 +19,7 @@ spec:
       labels:
         app.kubernetes.io/name: ehrbase
     spec:
+      terminationGracePeriodSeconds: 60
       securityContext:
         runAsNonRoot: true
         runAsUser: 100       # "ehrbase" user of the image
@@ -44,6 +45,12 @@ spec:
             allowPrivilegeEscalation: false
             capabilities:
               drop: [ALL]
+          # On shutdown keep serving a few seconds until the pod is removed from the Service endpoints,
+          # otherwise requests still routed to it fail during rolling updates.
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sleep", "10"]
           # Management endpoints need the admin user, and EHRbase cannot make only the health endpoints
           # public. So the probes run busybox wget inside the container, with credentials from the
           # container env (secret) – nothing in the pod spec, no public endpoint.

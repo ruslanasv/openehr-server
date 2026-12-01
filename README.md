@@ -51,7 +51,7 @@ How it works:
 
 ## Kubernetes: EHRbase on a cluster with an existing PostgreSQL
 
-`k8s/` deploys only EHRbase (stock image `ehrbase/ehrbase:2.38.0`, nothing to build or push) and uses a
+`k8s/base/` deploys only EHRbase (stock image `ehrbase/ehrbase:2.38.0`, nothing to build or push) and uses a
 PostgreSQL that already runs in the cluster.
 
 1. **Database (once, as Postgres superuser):** creates database `ehrbase`, the admin and restricted users,
@@ -62,20 +62,22 @@ PostgreSQL that already runs in the cluster.
             -v db_user_admin=ehrbase -v db_pass_admin='...' \
             -f k8s/db/ehrbase-db-setup.sql
 
-2. **Config:** set `DB_URL` (Postgres service host) in `k8s/configmap.yaml`, host / ingress class in
-   `k8s/ingress.yaml`, namespace in `k8s/kustomization.yaml` (default `openehr`).
-3. **Secret** with DB and API passwords (command in `k8s/secret.example.yaml`; a filled-in `k8s/secret.yaml`
+2. **Config:** set `DB_URL` (Postgres service host) in `k8s/base/configmap.yaml`, host / ingress class in
+   `k8s/base/ingress.yaml`, namespace in `k8s/base/kustomization.yaml` (default `openehr`).
+3. **Secret** with DB and API passwords (command in `k8s/base/secret.example.yaml`; a filled-in `k8s/base/secret.yaml`
    is git-ignored). Use URL-safe passwords for the admin user (no `@ : / ?`) – the probes put them into a URL.
 4. **Deploy:**
 
        kubectl create namespace openehr
        kubectl -n openehr create secret generic ehrbase-secrets --from-literal=...   # see step 3
-       kubectl apply -k k8s/
+       kubectl apply -k k8s/base
        kubectl -n openehr rollout status deploy/ehrbase
        kubectl -n openehr port-forward svc/ehrbase 8080:8080    # without ingress
 
 What it contains: Deployment (2 replicas, rolling update without downtime, non-root, memory limit with heap at
 75 %), Service, optional Ingress on `/ehrbase`, ConfigMap with the same settings as `.env.ehrbase`.
+A `preStop` sleep keeps a stopping pod serving until it is out of the Service endpoints: a rolling restart under
+load gave 919 requests, 0 failed (without it: 1 timeout per restart).
 
 Probes: startup / liveness / readiness use Spring's `/ehrbase/management/health/liveness` and `/readiness`
 (readiness includes the DB check). EHRbase protects all management endpoints with one setting and cannot make
@@ -83,6 +85,21 @@ only health public (`security.additionalAuthorizations` can only add role requir
 `exec` probes running busybox `wget` inside the container with the admin credentials from the secret – nothing
 public, no credentials in the pod spec. Metrics for a cluster Prometheus: `/ehrbase/management/prometheus` with
 admin basic auth.
+
+### Local test on Docker Desktop Kubernetes
+
+Docker Desktop → Settings → Kubernetes → Enable (context `docker-desktop`). `k8s/local/` is an overlay of
+`k8s/base` with a throwaway PostgreSQL (namespace `database`, service `postgres` – matches `DB_URL`), the local
+dev passwords as secret and no Ingress. The script does the same steps as above:
+
+    k8s/local/up.sh                                            # PostgreSQL, DB setup, EHRbase (~2 min first time)
+    kubectl -n openehr port-forward svc/ehrbase 8081:8080      # 8080 is taken by docker compose
+    BASE=http://localhost:8081/ehrbase scripts/medication-scenario.sh 2
+    java -jar target/data-generator.jar --base http://localhost:8081/ehrbase --ehrs 20 --compositions 5
+    k8s/local/up.sh down                                       # remove everything incl. the DB volume
+
+`port-forward` talks to one pod only; inside the cluster the Service balances over both replicas.
+The script only uses the `docker-desktop` context, so it cannot touch another cluster.
 
 ## Endpoints
 
@@ -156,7 +173,7 @@ entity class and register it in `CompositionFactories`.
 
     docker-compose*.yml, .env.ehrbase, nginx/   EHRbase + PostgreSQL (+ load balancer)
     docker-compose.monitoring.yml, monitoring/  Prometheus + Grafana (metrics dashboard)
-    k8s/                                        Kubernetes manifests for EHRbase + DB setup script
+    k8s/base, k8s/db, k8s/local                 Kubernetes manifests, DB setup script, laptop overlay
     pom.xml, mvnw, src/main/java                data generator (openEHR SDK)
     src/main/resources/templates                operational templates (.opt), used by all tools below
     src/test/java                               unit tests

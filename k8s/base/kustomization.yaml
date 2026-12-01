@@ -1,4 +1,4 @@
-# kubectl apply -k k8s/      (the secret "ehrbase-secrets" must exist first, see secret.example.yaml)
+# kubectl apply -k k8s/base (the secret "ehrbase-secrets" must exist first, see secret.example.yaml)
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: openehr

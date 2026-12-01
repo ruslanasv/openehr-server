@@ -1,0 +1,29 @@
+# Laptop overlay (Docker Desktop Kubernetes): the real manifests from k8s/base plus the namespace, a secret with the
+# local dev passwords (same as docker compose) and no Ingress (Docker Desktop has no ingress controller).
+# Use k8s/local/up.sh – it also starts the local PostgreSQL and prepares the database.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: openehr
+resources:
+  - namespace.yaml
+  - ../base
+secretGenerator:
+  - name: ehrbase-secrets
+    options:
+      disableNameSuffixHash: true
+    literals:
+      - DB_USER_ADMIN=ehrbase
+      - DB_PASS_ADMIN=ehrbase
+      - DB_USER=ehrbase_restricted
+      - DB_PASS=ehrbase_restricted
+      - SECURITY_AUTHUSER=ehrbase-user
+      - SECURITY_AUTHPASSWORD=SuperSecretPassword
+      - SECURITY_AUTHADMINUSER=ehrbase-admin
+      - SECURITY_AUTHADMINPASSWORD=EvenMoreSecretPassword
+patches:
+  - patch: |-
+      $patch: delete
+      apiVersion: networking.k8s.io/v1
+      kind: Ingress
+      metadata:
+        name: ehrbase
