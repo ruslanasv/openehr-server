@@ -1,0 +1,67 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ehrbase
+  labels:
+    app.kubernetes.io/name: ehrbase
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ehrbase
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ehrbase
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 100       # "ehrbase" user of the image
+        runAsGroup: 101
+      containers:
+        - name: ehrbase
+          image: ehrbase/ehrbase:2.38.0
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: ehrbase-config
+            - secretRef:
+                name: ehrbase-secrets
+          resources:
+            requests:
+              cpu: 250m
+              memory: 768Mi
+            limits:
+              memory: 1536Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          # Management endpoints need the admin user, and EHRbase cannot make only the health endpoints
+          # public. So the probes run busybox wget inside the container, with credentials from the
+          # container env (secret) – nothing in the pod spec, no public endpoint.
+          startupProbe:      # first start runs DB migrations
+            exec:
+              command: ["sh", "-c", "wget -qO /dev/null http://$SECURITY_AUTHADMINUSER:$SECURITY_AUTHADMINPASSWORD@127.0.0.1:8080/ehrbase/management/health/liveness"]
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 60
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "wget -qO /dev/null http://$SECURITY_AUTHADMINUSER:$SECURITY_AUTHADMINPASSWORD@127.0.0.1:8080/ehrbase/management/health/liveness"]
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "wget -qO /dev/null http://$SECURITY_AUTHADMINUSER:$SECURITY_AUTHADMINPASSWORD@127.0.0.1:8080/ehrbase/management/health/readiness"]
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3

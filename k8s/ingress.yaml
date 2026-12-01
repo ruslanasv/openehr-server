@@ -1,0 +1,21 @@
+# Optional: external access. Set the host and ingress class used by the cluster (kubectl get ingressclass).
+# Without it, use port-forwarding: kubectl -n openehr port-forward svc/ehrbase 8080:8080
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ehrbase
+  labels:
+    app.kubernetes.io/name: ehrbase
+spec:
+  # ingressClassName: nginx
+  rules:
+    - host: ehrbase.dev.example.com
+      http:
+        paths:
+          - path: /ehrbase
+            pathType: Prefix
+            backend:
+              service:
+                name: ehrbase
+                port:
+                  name: http

@@ -49,6 +49,41 @@ How it works:
   into `monitoring/grafana/dashboards/ehrbase.json`.
 - Stop: same `down` command with all three files (`down -v` also wipes Prometheus/Grafana data and the DB).
 
+## Kubernetes: EHRbase on a cluster with an existing PostgreSQL
+
+`k8s/` deploys only EHRbase (stock image `ehrbase/ehrbase:2.38.0`, nothing to build or push) and uses a
+PostgreSQL that already runs in the cluster.
+
+1. **Database (once, as Postgres superuser):** creates database `ehrbase`, the admin and restricted users,
+   schemas `ehr`/`ext`, `uuid-ossp`, ICU collation. EHRbase creates its tables itself on first start.
+
+       psql -h <postgres-host> -U postgres \
+            -v db_user=ehrbase_restricted -v db_pass='...' \
+            -v db_user_admin=ehrbase -v db_pass_admin='...' \
+            -f k8s/db/ehrbase-db-setup.sql
+
+2. **Config:** set `DB_URL` (Postgres service host) in `k8s/configmap.yaml`, host / ingress class in
+   `k8s/ingress.yaml`, namespace in `k8s/kustomization.yaml` (default `openehr`).
+3. **Secret** with DB and API passwords (command in `k8s/secret.example.yaml`; a filled-in `k8s/secret.yaml`
+   is git-ignored). Use URL-safe passwords for the admin user (no `@ : / ?`) – the probes put them into a URL.
+4. **Deploy:**
+
+       kubectl create namespace openehr
+       kubectl -n openehr create secret generic ehrbase-secrets --from-literal=...   # see step 3
+       kubectl apply -k k8s/
+       kubectl -n openehr rollout status deploy/ehrbase
+       kubectl -n openehr port-forward svc/ehrbase 8080:8080    # without ingress
+
+What it contains: Deployment (2 replicas, rolling update without downtime, non-root, memory limit with heap at
+75 %), Service, optional Ingress on `/ehrbase`, ConfigMap with the same settings as `.env.ehrbase`.
+
+Probes: startup / liveness / readiness use Spring's `/ehrbase/management/health/liveness` and `/readiness`
+(readiness includes the DB check). EHRbase protects all management endpoints with one setting and cannot make
+only health public (`security.additionalAuthorizations` can only add role requirements), so the probes are
+`exec` probes running busybox `wget` inside the container with the admin credentials from the secret – nothing
+public, no credentials in the pod spec. Metrics for a cluster Prometheus: `/ehrbase/management/prometheus` with
+admin basic auth.
+
 ## Endpoints
 
 - REST API:   http://localhost:8080/ehrbase/rest/openehr/v1
@@ -121,6 +156,7 @@ entity class and register it in `CompositionFactories`.
 
     docker-compose*.yml, .env.ehrbase, nginx/   EHRbase + PostgreSQL (+ load balancer)
     docker-compose.monitoring.yml, monitoring/  Prometheus + Grafana (metrics dashboard)
+    k8s/                                        Kubernetes manifests for EHRbase + DB setup script
     pom.xml, mvnw, src/main/java                data generator (openEHR SDK)
     src/main/resources/templates                operational templates (.opt), used by all tools below
     src/test/java                               unit tests

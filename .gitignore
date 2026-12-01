@@ -6,3 +6,6 @@ target/
 postman/collections/
 postman/environments/
 postman/globals/
+
+# Kubernetes secret with real passwords (template: k8s/secret.example.yaml)
+k8s/secret.yaml

@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: ehrbase
+  labels:
+    app.kubernetes.io/name: ehrbase
+spec:
+  selector:
+    app.kubernetes.io/name: ehrbase
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

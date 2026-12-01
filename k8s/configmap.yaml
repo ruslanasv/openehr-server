@@ -1,0 +1,35 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ehrbase-config
+  labels:
+    app.kubernetes.io/name: ehrbase
+data:
+  # Existing PostgreSQL in the cluster – set host/port (database prepared with db/ehrbase-db-setup.sql)
+  DB_URL: jdbc:postgresql://postgres.database.svc.cluster.local:5432/ehrbase
+
+  # Must be identical on all replicas
+  SYSTEM_NAME: dev.ehrbase.local
+  SERVER_NODENAME: dev.ehrbase.local
+
+  SECURITY_AUTHTYPE: BASIC
+  SECURITY_OAUTH2USERROLE: USER
+  SECURITY_OAUTH2ADMINROLE: ADMIN
+
+  # Admin API (delete EHRs/templates) – handy on a dev cluster, turn off for anything shared
+  ADMINAPI_ACTIVE: "true"
+  ADMINAPI_ALLOWDELETEALL: "true"
+
+  # Management endpoints stay behind the admin user (EHRbase cannot make single endpoints public)
+  MANAGEMENT_ENDPOINTS_WEB_BASEPATH: /management
+  MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: health,prometheus
+  # Health + Kubernetes probe groups (liveness / readiness; readiness also checks the DB)
+  MANAGEMENT_ENDPOINT_HEALTH_ACCESS: read_only
+  MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: "true"
+  MANAGEMENT_ENDPOINT_HEALTH_GROUP_READINESS_INCLUDE: readinessState,db
+  # Prometheus metrics at /ehrbase/management/prometheus (+ histograms for latency percentiles)
+  MANAGEMENT_ENDPOINT_PROMETHEUS_ACCESS: read_only
+  MANAGEMENT_METRICS_DISTRIBUTION_PERCENTILESHISTOGRAM_HTTP_SERVER_REQUESTS: "true"
+
+  # Heap relative to the container memory limit
+  JAVA_OPTS: -XX:MaxRAMPercentage=75.0
